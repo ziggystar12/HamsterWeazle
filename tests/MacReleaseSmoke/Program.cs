@@ -43,7 +43,9 @@ internal static class Probe
             }
             var settingsPath=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             Check(Path.GetFullPath(settingsPath).StartsWith(args[2]+Path.DirectorySeparatorChar),"Settings stayed in the isolated external profile");
-            AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions()).WithInterFont().SetupWithoutStarting();
+            AppBuilder.Configure<App>().UseSkia()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .WithInterFont().SetupWithoutStarting();
             var window=new MainWindow();
             Check(window.FindControl<Button>("BtnBuyMeACoffee")?.Content?.ToString()=="Buy Me a Coffee","Visible support button");
             Check(window.FindControl<ToggleButton>("TabRead")!=null&&window.FindControl<ToggleButton>("TabWrite")!=null&&window.FindControl<ToggleButton>("TabTools")!=null,"Workbench operation rail");

@@ -9,6 +9,7 @@
     <Reference Include="System.IO.Ports"><HintPath>$(AppDir)/System.IO.Ports.dll</HintPath></Reference>
     <PackageReference Include="Avalonia" Version="11.3.14"/>
     <PackageReference Include="Avalonia.Headless" Version="11.3.14"/>
+    <PackageReference Include="Avalonia.Skia" Version="11.3.14"/>
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.14"/>
   </ItemGroup>
 </Project>
