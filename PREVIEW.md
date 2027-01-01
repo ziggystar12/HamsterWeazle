@@ -1,10 +1,21 @@
-# HamsterWeazle 1.6.0 private preview 1
+# HamsterWeazle 1.6.0 tools
 
-Run HamsterWeazle.exe from the Windows folder with the .NET 10 Desktop Runtime installed. Leave both tool folders beside it. The preview is unsigned. Keep your normal installation and Inbox separate.
+Keep Greaseweazle 1.23 configured for everyday use. The public app ships separately from the experimental Greaseweazle tools. Apple II DOS 3.3 and ProDOS work with 1.23.
+
+## Enable the optional preview
+
+Apple II DOS 3.1 and 3.2 and the alignment display need a build that advertises those features. Keir Fraser’s 1.24.dev23 build is experimental. Use expendable media for any test writes.
+
+- **Windows x64**. While available, the Win64 artifact on [the upstream build page](https://github.com/keirf/greaseweazle/actions/runs/49836008591) can be downloaded with a GitHub account. Check the archive hash below, extract the entire folder separately and keep the supporting files with `gw.exe`. To make detection automatic, put that executable and its supporting files in `gw-preview` beside HamsterWeazle.
+- **Mac**. With Git and pipx installed, create an isolated test launcher using the command below. HamsterWeazle checks `~/.local/bin/gw-hw-preview` first. In the file picker, use Command-Shift-G to reach a hidden folder.
+
+```sh
+pipx install --suffix=-hw-preview 'git+https://github.com/keirf/greaseweazle@623f6d369904c60b3ba61ca9a90934d77723bfa4'
+```
+
+Choose **Tools → Use preview tools**, select the trusted launcher if prompted and check the displayed path before confirming. **Return to configured tools** or restart to end the session. This leaves the normal tool selection and board firmware alone.
 
 ## Apple II and drive alignment
-
-The default Windows tools are Greaseweazle 1.23 x64. Choose **Tools → Use preview tools** to opt into Keir Fraser’s experimental 1.24.dev23 build for this session. Restart or choose **Return to configured tools** to go back. The preview is for testing. Use expendable media for writes. Switching host tools does not update firmware.
 
 - **Read → Apple II → appledos.114** saves 35 tracks of 13 sectors as a 116,480-byte .d13 image. Use appledos.140 for DOS 3.3 (.do) and prodos.140 for ProDOS (.po). Both 16-sector layouts are available with stable tools. Auto Read uses physical order for an unknown 16-sector disk unless you select an order first.
 - **Tools → Drive alignment** reads one cylinder and side repeatedly using gw align. Choose a reference disk of the selected format, specify the cylinder, side and number of passes, then select **Read track**. The bars measure sector recovery per sample. A problem with the medium, head condition or format can also produce poor readings. The tool neither moves adjustment screws nor certifies calibration.
@@ -23,11 +34,10 @@ The default Windows tools are Greaseweazle 1.23 x64. Choose **Tools → Use prev
 Windows reproducible build command from the repository root in a new PowerShell 7.4+ process
 
 ```powershell
-pwsh -NoProfile -File tools/Build-PrivatePreview.ps1
+pwsh -NoProfile -File tools/Build-PrivatePreview.ps1 -Release
 ```
 
-The script uses the .NET 10 SDK and a fresh D:\BuildWork tree. It builds the Mac project for a compile check only. Smoke tests use synthetic images and hidden controls. A physical read, write, reference alignment test and native Mac qualification are still needed.
+The script uses the .NET 10 SDK and a fresh D:\BuildWork tree. Only the executable in the public folder is for distribution. The other folder includes both test fixtures. The script also compile-checks the Mac project. See [native qualification](Mac/RELEASING.md) for Mac packaging. Smoke tests use synthetic images and hidden controls. Physical reads, writes and reference alignment still need testing.
 
 - [Stable Win64 1.23](https://github.com/keirf/greaseweazle/releases/tag/v1.23) archive SHA-256 `f409ae2411506eacecd60915c361c7bfa7293795e3e488fad4927ddd7d146464`.
 - [Upstream CI run 49836008591](https://github.com/keirf/greaseweazle/actions/runs/49836008591) for [623f6d369904c60b3ba61ca9a90934d77723bfa4](https://github.com/keirf/greaseweazle/commit/623f6d369904c60b3ba61ca9a90934d77723bfa4). Win64 artifact 17017677777 SHA-256 `8f7b1bd251ed420d377efa8615479cee5049f5e6cb54705e5b05068781239f69`. Retain this expiring input privately as `PrivateInputs/Greaseweazle/greaseweazle-1.24.dev23+g623f6d369-win64.zip`. Keep the upstream COPYING and runtime notices in both tool folders. This build is for evaluation only.
-- The Mac app can select a separate trusted executable under Tools. An isolated development install can be prepared with `pipx install --suffix=-hw-preview 'git+https://github.com/keirf/greaseweazle@623f6d369904c60b3ba61ca9a90934d77723bfa4'`. Choose the resulting `gw-hw-preview` launcher. Keep the standard install separate. This procedure has not been tested on a Mac.

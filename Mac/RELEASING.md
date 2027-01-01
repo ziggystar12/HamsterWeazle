@@ -29,7 +29,18 @@ and passing native checks. Test image/report/rescue/cancellation behaviour and
 the UI layout, themes, settings and Intel/Apple Silicon updater selection.
 Use an isolated external test profile; on macOS, `CFFIXED_USER_HOME` is needed
 alongside `HOME` to isolate the Foundation application-data path. Preserve the
-user's real settings, disks and originals.
+user's real settings, disks and originals. Include the maintained
+`tests/ImageToolsSmoke/Program.cs` and `tests/MacReleaseSmoke` in the source
+mirror. Run the checks with the same native SDK and output directory.
+
+```sh
+python3 Mac/check_release.py --out /Volumes/External/ChatGPT/TASK/artifact \
+  --dotnet /path/to/x64/dotnet
+```
+
+After release, repeat with `--live` to exercise the compiled updater and
+compare a full download to the signed archive. UI tests use Avalonia's
+headless backend and leave the owner's desktop alone.
 
 Then package the same completed application:
 

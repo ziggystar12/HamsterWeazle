@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="HamsterWeazle"><HintPath>$(AppDir)/HamsterWeazle.dll</HintPath></Reference>
+    <Reference Include="HamsterWeazle.Core"><HintPath>$(AppDir)/HamsterWeazle.Core.dll</HintPath></Reference>
+    <Reference Include="System.IO.Ports"><HintPath>$(AppDir)/System.IO.Ports.dll</HintPath></Reference>
+    <PackageReference Include="Avalonia" Version="11.3.14"/>
+    <PackageReference Include="Avalonia.Headless" Version="11.3.14"/>
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.14"/>
+  </ItemGroup>
+</Project>

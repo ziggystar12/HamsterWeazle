@@ -9,7 +9,7 @@
     <AssemblyName>HamsterWeazle</AssemblyName>
     <RootNamespace>HamsterWeazle</RootNamespace>
     <Version>1.6.0</Version>
-    <InformationalVersion>1.6.0-preview.1</InformationalVersion>
+    <InformationalVersion>1.6.0</InformationalVersion>
     <AssemblyVersion>1.6.0.0</AssemblyVersion>
     <FileVersion>1.6.0.0</FileVersion>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
@@ -46,7 +46,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="Assets\Fonts\DSEG-LICENSE.txt"/>
+    <EmbeddedResource Include="Assets\Fonts\DSEG-LICENSE.txt" />
+    <EmbeddedResource Include="..\LICENSE" LogicalName="HamsterWeazle.LICENSE.txt" />
     <None Include="Assets\Fonts\DSEG-README.md"/>
   </ItemGroup>
 

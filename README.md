@@ -1,10 +1,10 @@
 # HamsterWeazle
 
-**Published:** Windows, Apple Silicon Mac and Intel Mac v1.5.10
+[Download the current Windows, Apple Silicon or Intel Mac release](https://meanhamster.com/products/hamsterweazle#downloads)
 
-Windows, Apple Silicon and Intel Mac v1.5.10 include the Workbench interface, an optional track map (off by default), automatic capture reports, rescue reads that preserve original images, and DOS image tools in a separate window. Both Mac downloads are signed and Apple-notarized. Intel v1.5.10 requires macOS 14 or newer.
+**Version 1.6.0** adds Drive Doctor, SCP preservation, offline conversion and targeted rescue reads. Save one raw capture and try multiple decoders without rereading a fragile disk. The app checks which formats your Greaseweazle tools support.
 
-Version 1.5.10 uses the **Workbench** interface: an operation rail, a fixed-size retro drive display, and a tabbed image library. Settings opens as a workspace beneath Tools in the rail and saves changes automatically. Advanced settings, Activity & command, and the optional track map stay out of the way until needed. Light and Dark appearances are available alongside the Amiga theme. **Buy Me a Coffee** is directly visible in the header.
+Apple II 16-sector images work with Greaseweazle 1.23. For experimental 13-sector images and drive alignment, see [how to select compatible preview tools](PREVIEW.md). These features require a separate host tool. Keep your current firmware.
 
 **HamsterWeazle** is a clean, modern GUI for [GreaseWeazle](https://github.com/keirf/greaseweazle), built to make reading, writing, and managing floppy disk images easier — on Windows and macOS.
 
@@ -47,7 +47,7 @@ Native build instructions: [Mac/RELEASING.md](Mac/RELEASING.md).
 2. Unzip and drag **HamsterWeazle.app** to your Applications folder
 3. Open HamsterWeazle. The current Mac apps are signed and Apple-notarized.
 
-That is all. On first launch, HamsterWeazle automatically downloads and installs the GreaseWeazle host tools and HxCFloppyEmulator. HamsterWeazle app updates are delivered from meanhamster.com.
+On Windows, follow the setup prompts for Greaseweazle and optional HxCFloppyEmulator tools. On Mac, install Greaseweazle with pipx. HamsterWeazle app updates come from meanhamster.com.
 
 See [USAGE.md](USAGE.md) for a step-by-step guide.
 
@@ -63,9 +63,9 @@ See [ROADMAP.md](ROADMAP.md) for planned reliability, Mac 800K, and drive-profil
 - A [GreaseWeazle](https://github.com/keirf/greaseweazle) USB adapter and a floppy drive
 
 **macOS**
-- macOS 14 or newer for the Intel v1.5.10 release; the Apple Silicon download is unchanged.
+- macOS 14 or newer for v1.6.0
 - A [GreaseWeazle](https://github.com/keirf/greaseweazle) USB adapter and a floppy drive
-- GreaseWeazle host tools installed via: `pipx install greaseweazle`
+- Greaseweazle host tools installed with `pipx install 'git+https://github.com/keirf/greaseweazle@v1.23'`
 
 ---
 

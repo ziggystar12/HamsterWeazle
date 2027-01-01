@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="HamsterWeazle.Core"><HintPath>$(AppDir)/HamsterWeazle.Core.dll</HintPath></Reference>
+    <Reference Include="System.IO.Ports"><HintPath>$(AppDir)/System.IO.Ports.dll</HintPath></Reference>
+    <Compile Include="../../ImageToolsSmoke/Program.cs" Link="Program.cs"/>
+  </ItemGroup>
+</Project>

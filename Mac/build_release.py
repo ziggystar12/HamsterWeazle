@@ -97,7 +97,7 @@ def main():
     for name in ['tmp', 'dotnet-home', 'nuget']:
         (out/name).mkdir(exist_ok=True)
     env = {**os.environ, 'TEMP':str(out/'tmp'), 'TMP':str(out/'tmp'), 'TMPDIR':str(out/'tmp')+'/',
-           'DOTNET_ROOT':str(args.dotnet.parent), 'DOTNET_ROOT_X64':str(args.dotnet.parent),
+           'DOTNET_ROOT':str(args.dotnet.parent), 'DOTNET_ROOT_'+args.rid[4:].upper():str(args.dotnet.parent),
            'DOTNET_CLI_HOME':str(out/'dotnet-home'), 'NUGET_PACKAGES':str(out/'nuget'),
            'DOTNET_NOLOGO':'1', 'DOTNET_CLI_TELEMETRY_OPTOUT':'1'}
     commands = []
@@ -117,7 +117,7 @@ def main():
             resources.mkdir()
             run([args.dotnet, 'publish', root/'Mac/HamsterWeazle.csproj', '-c', 'Release', '-r', args.rid,
                  '--self-contained', 'true', '--artifacts-path', out/'dotnet-artifacts',
-                 '-p:PublishSingleFile=false', '-p:UseAppHost=true', '-o', macos], 'publish.log')
+                 '-p:PublishSingleFile=false', '-p:UseAppHost=true', '-p:UseSharedCompilation=false', '-o', macos], 'publish.log')
             (out/'completed-publish.json').write_text(json.dumps(dict(passed=True,rid=args.rid,
                 sourceManifestSha256=digest(root/'PRIVATE-SOURCE.json'),publishedFiles=inventory(app)),indent=2)+'\n')
         assert (macos/'HamsterWeazle').is_file() and (macos/'HamsterWeazle.dll').is_file()

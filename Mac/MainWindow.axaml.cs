@@ -74,7 +74,6 @@ public partial class MainWindow : Window
         {
             TxtTitleVersion.Text = string.Concat(" v", UpdateChecker.CurrentAppVersion());
             WhatsNewDot.IsVisible = _settings.SeenWhatsNewVersion != UpdateChecker.CurrentAppVersion();
-            TxtTitleVersion.Text += " preview";
             PopulateDevicePorts();
             CboDrive.SelectedItem = CboDrive.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item => item.Tag?.ToString() == (_settings.LastDrive ?? "")) ?? CboDrive.Items[0];
@@ -1880,7 +1879,7 @@ public partial class MainWindow : Window
 
     private static readonly Dictionary<string, string> WhatsNewNotes = new()
     {
-        ["1.6.0"] = "Private preview\nDrive Doctor, SCP preservation, image conversion and targeted rescue. Tools can switch to experimental Apple II 13-sector and drive alignment support.",
+        ["1.6.0"] = "Drive Doctor, disk preservation and recovery\nCheck drive speed, preserve a disk as SCP, convert saved images and retry incomplete tracks. Apple II 16-sector support works with Greaseweazle 1.23. For experimental 13-sector reads and drive alignment, choose Tools → Use preview tools and select a compatible build.",
         ["1.5.10"] =
             "Workbench interface\n" +
             "  Compact READ, WRITE, ERASE and TOOLS workspaces, a fixed-size retro drive, and clear Inbox and Write queue tabs. Settings opens below Tools as a workspace and saves changes automatically.\n\n" +

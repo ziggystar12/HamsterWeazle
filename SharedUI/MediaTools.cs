@@ -106,7 +106,9 @@ public partial class MainWindow
             string? path = Path.Combine(AppContext.BaseDirectory, "gw-preview", "gw.exe");
             if (!File.Exists(path)) path = await ImageToolsDialog.PickOpenAsync(this, "Select the trusted preview gw.exe", ["gw.exe"]);
 #else
-            string? path = await ImageToolsDialog.PickOpenAsync(this, "Select a trusted preview gw executable", ["gw", "*"]);
+            string? path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".local", "bin", "gw-hw-preview");
+            if (!File.Exists(path)) path = await ImageToolsDialog.PickOpenAsync(this, "Select a trusted preview gw executable", ["gw", "*"]);
 #endif
             if (string.IsNullOrEmpty(path)) return;
             if (!await ImageToolsDialog.ConfirmAsync(this, "Use experimental Greaseweazle tools for this session?\n\n" +

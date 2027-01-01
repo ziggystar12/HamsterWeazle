@@ -1,10 +1,10 @@
 #requires -Version 7.4
 # Run from PowerShell 7.4+ on Windows x64. No publishing, firmware access or GUI launch.
 [CmdletBinding()]
-param()
+param([switch]$Release)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$id = 'preview-' + [Guid]::NewGuid().ToString('N')
+$id = $(if ($Release) { 'release-' } else { 'preview-' }) + [Guid]::NewGuid().ToString('N')
 $work = Join-Path 'D:\BuildWork\Mean-Hamster\HamsterWeazle' $id
 $temp = Join-Path 'D:\BuildWork\Temp' ('HamsterWeazle-' + $id)
 if (!(Test-Path -LiteralPath 'D:\BuildWork' -PathType Container)) { throw 'D:\BuildWork is required.' }
@@ -21,6 +21,8 @@ Write-Output "Temporary directory $temp"
 $env:TEMP = $env:TMP = $temp
 $env:DOTNET_CLI_HOME = "$work\dotnet"
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:UseSharedCompilation = 'false'
+$env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
 $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = '1'
 $env:NUGET_PACKAGES = "$work\packages"
@@ -46,9 +48,15 @@ if (!(Test-Path -LiteralPath $devZip)) {
     if ($LASTEXITCODE) { throw 'Restore the pinned CI ZIP in PrivateInputs\Greaseweazle. See PREVIEW.md.' }
 }
 if ((Get-FileHash -LiteralPath $devZip).Hash -ne $devHash) { throw 'Development archive mismatch.' }
-curl.exe -fsSL --retry 2 --max-time 120 'https://github.com/keirf/greaseweazle/releases/download/v1.23/greaseweazle-1.23-win64.zip' -o $stableZip
-if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $stableZip).Hash -ne $stableHash) { throw 'Stable archive mismatch.' }
-$inputs = git -C $root ls-files -- Core Mac HamsterWeazle SharedUI 'Stage/diskdefs*.cfg' tests
+$localStable = Join-Path $root 'PrivateInputs\Greaseweazle\greaseweazle-1.23-win64.zip'
+if (Test-Path -LiteralPath $localStable) {
+    $stableZip = $localStable
+} else {
+    curl.exe -fsSL --retry 2 --max-time 300 'https://github.com/keirf/greaseweazle/releases/download/v1.23/greaseweazle-1.23-win64.zip' -o $stableZip
+    if ($LASTEXITCODE) { throw 'Stable archive download failed.' }
+}
+if ((Get-FileHash -LiteralPath $stableZip).Hash -ne $stableHash) { throw 'Stable archive mismatch.' }
+$inputs = git -C $root ls-files -- Core Mac HamsterWeazle SharedUI 'Stage/diskdefs*.cfg' tests LICENSE
 if ($LASTEXITCODE -or !$inputs) { throw 'Cannot enumerate maintained source.' }
 foreach ($file in $inputs) {
     $to = Join-Path $src $file
@@ -88,5 +96,13 @@ try {
     $files = Get-ChildItem -LiteralPath $dist -File -Recurse | Sort-Object FullName
     $files | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash + '  ' + [IO.Path]::GetRelativePath($dist, $_.FullName) } |
         Set-Content -LiteralPath "$work\SHA256SUMS.txt" -Encoding utf8
-    Write-Output "Private Windows build passed in $dist"
+    if ($Release) {
+        # Preserve the tested single-file updater contract. Both gw distributions
+        # are fixtures only and must stay outside the public download.
+        $releaseDir = New-Item -Type Directory -Path "$work\public"
+        $exe = Join-Path $releaseDir.FullName 'HamsterWeazle-Windows.exe'
+        Copy-Item -LiteralPath "$dist\HamsterWeazle.exe" -Destination $exe
+        if ((Get-FileHash $exe).Hash -ne (Get-FileHash "$dist\HamsterWeazle.exe").Hash) { throw 'Release copy mismatch' }
+        Get-FileHash -LiteralPath $exe | Format-List
+    } else { Write-Output "Private Windows build passed in $dist" }
 } finally { Pop-Location }

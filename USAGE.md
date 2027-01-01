@@ -1,6 +1,6 @@
 # HamsterWeazle — Usage Guide
 
-This guide describes the v1.5.10 Workbench interface, published for Windows and Apple Silicon Mac. The Intel Mac download remains v1.5.5. DMK integration is Windows-only.
+This guide covers the v1.6.0 Workbench interface on Windows and Mac. DMK integration is Windows-only. See [Apple II, drive alignment and preservation](PREVIEW.md) for setup and test disk guidance.
 
 ---
 
@@ -163,7 +163,12 @@ To prepare a DOS data disk, select its capacity and click **New DOS image**, the
 
 | Tool | What it does |
 |------|-------------|
-| **Update Device Firmware** | Downloads and flashes the latest GreaseWeazle firmware |
+| **Drive Doctor** | Checks the adapter, timing, USB bandwidth and spindle speed |
+| **Preserve disk** | Captures raw SCP flux and makes optional decoded copies |
+| **Convert image** | Converts a saved image offline to a new file |
+| **Drive alignment** | Samples a reference track repeatedly with compatible preview tools |
+| **Use preview tools** | Switches to a separate experimental executable for this session |
+| **Update Device Firmware** | Asks for confirmation after identifying the target board. Disabled in preview mode |
 | **Floppy Drive Cleaner** | Runs the drive in a zig-zag cleaning pattern — insert a cleaning disk first |
 | **Disk Image Tools** | Browse/extract DOS FAT12 files, create data disks, add files and save a new copy |
 | **Analyze Saved Log** | Review captured output and track results without operating hardware |
