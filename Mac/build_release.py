@@ -60,6 +60,36 @@ def runtime_notices(out, macos):
     return dict(path=str(target),bytes=target.stat().st_size,sha256=digest(target),inputs=records)
 
 
+def sign_app(out, app, identity, profile, run):
+    from concurrent.futures import ThreadPoolExecutor
+    macos = app/'Contents/MacOS'
+    entitlements=out/'entitlements.plist'
+    with entitlements.open('wb') as f:
+        plistlib.dump({'com.apple.security.cs.allow-jit':True,
+                      'com.apple.security.cs.allow-unsigned-executable-memory':True,
+                      'com.apple.security.cs.disable-library-validation':True},f)
+    # Sign dependencies before the app host: codesign treats the host as the
+    # enclosing bundle and checks its nested code immediately.
+    def sign(file):
+        run(['/usr/bin/codesign','--force','--options','runtime','--timestamp','--entitlements',
+             entitlements,'--sign',identity,file], 'sign-'+file.name+'.log')
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(sign, [p for p in sorted(macos.iterdir()) if p.is_file() and p.name != 'HamsterWeazle']))
+    sign(macos/'HamsterWeazle')
+    run(['/usr/bin/codesign','--force','--options','runtime','--timestamp','--entitlements',
+         entitlements,'--sign',identity,app], 'sign-app.log')
+    run(['/usr/bin/codesign','--verify','--deep','--strict',app],'signature.log')
+    notary=out/'notary-input.zip'
+    run(['/usr/bin/ditto','-c','-k','--sequesterRsrc','--keepParent',app,notary],'notary-archive.log')
+    result=json.loads(run(['/usr/bin/xcrun','notarytool','submit',notary,'--keychain-profile',
+                          profile,'--wait','--output-format','json'],'notary-result.json'))
+    assert result['status']=='Accepted'
+    run(['/usr/bin/xcrun','stapler','staple',app],'staple.log')
+    run(['/usr/bin/xcrun','stapler','validate',app],'staple-validate.log')
+    run(['/usr/sbin/spctl','--assess','--type','execute','--verbose=2',app],'gatekeeper.log')
+    return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('phase', choices=['build', 'package'])
@@ -68,6 +98,7 @@ def main():
     p.add_argument('--dotnet', type=Path, required=True)
     p.add_argument('--sign-identity')
     p.add_argument('--notary-profile')
+    p.add_argument('--sign-in-session', action='store_true', help='Use a temporary job in the Mac release account')
     p.add_argument('--resume-publish', action='store_true', help='Finish the envelope after a completed, inventoried publish')
     args = p.parse_args()
     assert sys.platform == 'darwin', 'Run native release work on macOS'
@@ -157,28 +188,16 @@ def main():
         qualification=json.loads((out/'native-checks.json').read_text())
         assert qualification['passed'] and qualification['version']==version and qualification['rid']==args.rid
         assert qualification['appAssemblySha256']==digest(macos/'HamsterWeazle.dll')
-        entitlements=out/'entitlements.plist'
-        with entitlements.open('wb') as f:
-            plistlib.dump({'com.apple.security.cs.allow-jit':True,
-                          'com.apple.security.cs.allow-unsigned-executable-memory':True,
-                          'com.apple.security.cs.disable-library-validation':True},f)
-        # Sign dependencies before the app host: codesign treats the host as the
-        # enclosing bundle and checks its nested code immediately.
-        for file in sorted(macos.iterdir(), key=lambda f:(f.name=='HamsterWeazle',f.name)):
-            if file.is_file():
-                run(['/usr/bin/codesign','--force','--options','runtime','--timestamp','--entitlements',
-                     entitlements,'--sign',args.sign_identity,file], 'sign-'+file.name+'.log')
-        run(['/usr/bin/codesign','--force','--options','runtime','--timestamp','--entitlements',
-             entitlements,'--sign',args.sign_identity,app], 'sign-app.log')
-        run(['/usr/bin/codesign','--verify','--deep','--strict',app],'signature.log')
-        notary=out/'notary-input.zip'
-        run(['/usr/bin/ditto','-c','-k','--sequesterRsrc','--keepParent',app,notary],'notary-archive.log')
-        result=json.loads(run(['/usr/bin/xcrun','notarytool','submit',notary,'--keychain-profile',
-                              args.notary_profile,'--wait','--output-format','json'],'notary-result.json'))
+        if args.sign_in_session:
+            import sign_session
+            app, result = sign_session.package(out, previous, qualification, args.sign_identity, args.notary_profile, run)
+            macos = app/'Contents/MacOS'
+        else:
+            result = sign_app(out, app, args.sign_identity, args.notary_profile, run)
         assert result['status']=='Accepted'
-        run(['/usr/bin/xcrun','stapler','staple',app],'staple.log')
-        run(['/usr/bin/xcrun','stapler','validate',app],'staple-validate.log')
-        run(['/usr/sbin/spctl','--assess','--type','execute','--verbose=2',app],'gatekeeper.log')
+        assert digest(macos/'HamsterWeazle.dll') == qualification['appAssemblySha256']
+        assert digest(macos/'HamsterWeazle.Core.dll') == next(row['sha256'] for row in previous['bundleFiles']
+                                                             if row['path']=='Contents/MacOS/HamsterWeazle.Core.dll')
         label='Intel' if args.rid=='osx-x64' else 'AppleSilicon'
         archive=out/('HamsterWeazle-Mac-'+label+'.zip')
         assert not archive.exists()

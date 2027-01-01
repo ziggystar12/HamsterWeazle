@@ -59,6 +59,15 @@ contain the app and required licenses, without source-code bundles, loose guides
 commercial images or ROM libraries. The self-contained .NET 10 release declares
 macOS 14 or newer.
 
+When connecting by SSH, add `--sign-in-session` to the package command to use
+the logged-in Mean Hamster release account. It uses the Developer ID Application
+identity for team `5QVJU56D99` and keychain profile `MHS-Mac-Releases`. Only a
+verified app copy and the signing scripts enter the account's private signing
+folder. The temporary job unloads after reporting its result. The original
+unsigned assembly remains available for the live updater test. After verifying
+the archive and preserving its receipts, remove the completed private job
+identified by `signing-job.json` and the disposable external workspace.
+
 If publishing completed but later envelope validation failed, `build
 --resume-publish` checks the complete saved output inventory and original source
 identities before resuming. It does not skip native qualification or repeat
