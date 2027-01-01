@@ -25,6 +25,15 @@ public record DiskFormat(string Vendor, string ShortName, string FullName)
         ["atarist.720"]      = "720 KB DS",
         ["mac.400"]          = "400 KB SS GCR",
         ["mac.800"]          = "800 KB DS GCR",
+        ["apple2.appledos.114"] = "DOS 3.1 / 3.2 · 13 sectors (.d13)",
+        ["apple2.nofs.114"] = "Physical order · 13 sectors",
+        ["apple2.appledos.140"] = "DOS 3.3 · 16 sectors (.do)",
+        ["apple2.prodos.140"] = "ProDOS · 16 sectors (.po)",
+        ["apple2.nofs.140"] = "Physical order · 16 sectors",
+        ["atari.130"] = "130 KB enhanced density",
+        ["zx.plusd.ds80"] = "MGT +D",
+        ["zx.opus.ss40"] = "Opus Discovery · single sided",
+        ["zx.opus.ds80"] = "Opus Discovery · double sided",
         ["msx.2dd"]          = "720 KB DS",
     };
 

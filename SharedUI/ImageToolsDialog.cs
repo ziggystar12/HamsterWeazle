@@ -161,7 +161,7 @@ public sealed class ImageToolsDialog : Window
             : $"{(_image.SourcePath == null ? "New image" : Path.GetFileName(_image.SourcePath))} · {_image.Bpb.TotalSectors * (long)_image.Bpb.BytesPerSector / 1024:N0} KB · {_image.FreeBytes:N0} bytes free";
         _import.IsEnabled = _save.IsEnabled = _extract.IsEnabled = _image != null;
     }
-    private static Button MakeButton(string text)
+    internal static Button MakeButton(string text)
     {
         var button = new Button { Content = text, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 0) };
 #if WINDOWS
@@ -205,7 +205,7 @@ public sealed class ImageToolsDialog : Window
         return paths.Select(p => p.TryGetLocalPath()).OfType<string>().ToArray();
 #endif
     }
-    private static async Task<string?> PickSaveAsync(Window owner, string title, string filename)
+    internal static async Task<string?> PickSaveAsync(Window owner, string title, string filename)
     {
 #if WINDOWS
         var picker = new SaveFileDialog { Title = title, FileName = filename, OverwritePrompt = false };

@@ -22,6 +22,8 @@ public static class DiskImageFileTypes
         new("KryoFlux RAW track set", ".raw"),
         new("Amiga ADF image", ".adf"),
         new("Apple II DOS image", ".do"),
+        new("Apple II 13-sector DOS image (requires compatible gw)", ".d13"),
+        new("Apple II 16-sector DOS image", ".d16"),
         new("Apple II ProDOS image", ".po"),
         new("Commodore 1541 image", ".d64"),
         new("Commodore 1571 image", ".d71"),
@@ -45,7 +47,7 @@ public static class DiskImageFileTypes
     [
         ".a2r", ".adf", ".ads", ".adm", ".adl", ".ctr", ".d1m", ".d2m",
         ".d4m", ".d64", ".d71", ".d81", ".d88", ".dcp", ".dim", ".dmk",
-        ".do", ".dsd", ".dsk", ".edsk", ".fd", ".fdi", ".hdm", ".hfe",
+        ".do", ".d13", ".d16", ".dsd", ".dsk", ".edsk", ".fd", ".fdi", ".hdm", ".hfe",
         ".ima", ".img", ".imd", ".ipf", ".mgt", ".msa", ".nfd", ".nsi",
         ".po", ".raw", ".sf7", ".scp", ".ssd", ".st", ".td0", ".xdf",
     ];
@@ -63,6 +65,7 @@ public static class DiskImageFileTypes
         if (format.Equals("tandy.dmk", StringComparison.OrdinalIgnoreCase)) return ".dmk";
         if (format.StartsWith("amiga.", StringComparison.OrdinalIgnoreCase)) return ".adf";
         if (format.Equals("apple2.appledos.140", StringComparison.OrdinalIgnoreCase)) return ".do";
+        if (format.Equals("apple2.appledos.114", StringComparison.OrdinalIgnoreCase)) return ".d13";
         if (format.Equals("apple2.prodos.140", StringComparison.OrdinalIgnoreCase)) return ".po";
         if (format.Equals("commodore.1541", StringComparison.OrdinalIgnoreCase)) return ".d64";
         if (format.Equals("commodore.1571", StringComparison.OrdinalIgnoreCase)) return ".d71";

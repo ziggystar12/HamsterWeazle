@@ -12,6 +12,13 @@ public static class FormatGuesser
 
             string ext  = Path.GetExtension(filePath).ToLowerInvariant();
             long   size = new FileInfo(filePath).Length;
+            // Equal-size layouts such as ZX +D and IBM 800K cannot be
+            // distinguished by size. Prefer a hash-matched successful decode.
+            if (ext is ".img" or ".ima" && size <= 4 * 1024 * 1024 &&
+                CaptureStore.FindForImage(filePath) is { Fatal: false, Cancelled: false, ExitCode: 0, Format.Length: > 0 } report
+                && report.Format == Path.GetFileName(report.Format) && report.Format.Length < 128
+                && System.Text.RegularExpressions.Regex.IsMatch(report.Format, @"^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+$"))
+                return GwTools.CurrentName(report.Format);
             string? dc42Format = GuessDiskCopy42(filePath, size);
             if (dc42Format != null) return dc42Format;
             bool looksLikeMacSectorImage = ext == ".img" && LooksLikeMacSectorImage(filePath);
@@ -29,6 +36,10 @@ public static class FormatGuesser
 
             switch (ext)
             {
+                case ".d13": return "apple2.appledos.114";
+                case ".d16":
+                case ".do": return "apple2.appledos.140";
+                case ".po": return "apple2.prodos.140";
                 case ".adf":
                     return size > 1000000 ? "amiga.amigados_hd" : "amiga.amigados";
                 case ".d64": return "commodore.1541";
@@ -106,6 +117,9 @@ public static class FormatGuesser
     {
         try
         {
+            if (Path.GetExtension(path).ToLowerInvariant() is ".img" or ".ima"
+                && CaptureStore.FindForImage(path) is { Fatal: false, Cancelled: false, ExitCode: 0 } report
+                && GwTools.CurrentName(report.Format) == format) return "Matching capture report and image SHA-256";
             if (Fat12Image.CanOpen(path))
             {
                 using var input = File.OpenRead(path);
@@ -122,6 +136,14 @@ public static class FormatGuesser
 
     public static string? WriteProblem(string path, string format)
     {
+        string extension = Path.GetExtension(path).ToLowerInvariant();
+        if (extension is ".d13" or ".d16" or ".do" or ".po" || (extension == ".img" && format.StartsWith("apple2.")))
+        {
+            if (!File.Exists(path)) return "The image file was not found.";
+            if (extension != ".img" && Guess(path) != format) return "Choose the Apple II format matching this image's sector order.";
+            var apple = DiskLayout.ForFormat(format);
+            return apple != null && new FileInfo(path).Length == apple.ImageSize ? null : "Apple II image size does not match the selected sector count.";
+        }
         if (Path.GetExtension(path).ToLowerInvariant() is not (".img" or ".ima" or ".adf" or ".st")) return null;
         var layout = DiskLayout.ForFormat(format);
         if (layout == null || (!layout.CanMerge && !format.StartsWith("mac."))) return null;

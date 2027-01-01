@@ -13,4 +13,6 @@ public class RunPreset
     public string? Drive { get; set; }
     public string DriveName { get; set; } = "";
     public int? Revs { get; set; }
+    public bool Reverse { get; set; }
+    public int SeekRetries { get; set; }
 }

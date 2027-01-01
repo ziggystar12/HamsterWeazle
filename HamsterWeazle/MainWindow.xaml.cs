@@ -75,19 +75,20 @@ public partial class MainWindow : Window
             TxtTitleVersion.Text = string.Concat("v", UpdateChecker.CurrentAppVersion());
             WhatsNewDot.Visibility = _settings.SeenWhatsNewVersion == UpdateChecker.CurrentAppVersion()
                 ? Visibility.Collapsed : Visibility.Visible;
+            TxtTitleVersion.Text += " preview";
             PopulateDevicePorts();
             if (ChkAutoDetect != null) ChkAutoDetect.IsChecked = _settings.AutoDetectDriveType;
-            LoadFormats(); RefreshPresetList(); RestoreWriteOptions(); RestoreDriveSelection(); RestoreDriveProfile(); RestoreLastOp(); await DetectGwAsync(); await DetectHxcAsync();
+            LoadFormats(); RefreshPresetList(); RestoreWriteOptions(); RestoreDriveSelection(); RestoreDriveProfile(); RestoreLastOp(); await DetectGwAsync(); await RefreshGwAsync(); await DetectHxcAsync();
             RestoreLastFilePath(); UpdateTabUI(); UpdateCommandPreview(); RefreshSidebar(); UpdateDriveFace();
             _initialisingUi = false;
         };
         InitializeCaptureTools();
-        Closing += (_, _) => SaveSettings();
+        Closing += (_, e) => { if (_flashing) e.Cancel = true; else SaveSettings(); };
     }
 
     private void LoadFormats()
     {
-        try { _allFormats = CfgParser.Parse(); }
+        try { _allFormats = _runner.Capabilities?.Menu(true) ?? CfgParser.Parse(); }
         catch (Exception ex) { AppendLog(string.Concat("[warn] diskdefs: ", ex.Message)); }
         CboVendor.Items.Clear();
         foreach (var (v, _) in _allFormats) CboVendor.Items.Add(v);
@@ -251,7 +252,7 @@ public partial class MainWindow : Window
         {
             var entry = _allFormats.FirstOrDefault(x => x.Vendor == vendor);
             foreach (var fmt in entry.Formats ?? []) CboFormat.Items.Add(fmt);
-            var last = entry.Formats?.FirstOrDefault(f => f.FullName == _settings.LastFormat);
+            var last = entry.Formats?.FirstOrDefault(f => f.FullName == GwTools.CurrentName(_settings.LastFormat));
             CboFormat.SelectedItem = last ?? (CboFormat.Items.Count > 0 ? CboFormat.Items[0] : null);
         }
         UpdateCommandPreview();
@@ -268,6 +269,7 @@ public partial class MainWindow : Window
 
     private async Task RunDmkAsync()
     {
+        if (GetSelectedDriveValue() == "3" && !await CheckDs3Async()) return;
         var dmk = new DmkRunner { ToolDirectory = _settings.DmkToolPath };
         if (!dmk.IsInstalled) { AppendLog("[error] Tandy DMK support requires optional gw2dmk package. Install it from Settings."); return; }
         string path = GetDmkFilePath();
@@ -468,7 +470,8 @@ public partial class MainWindow : Window
                              Retries: r, Verify: ChkVerify?.IsChecked == true,
                              AdaptiveRetry: ChkAdaptiveRetry?.IsChecked != false,
                              Drive: drive, Revs: revs > 1 ? revs : null,
-                             DevicePort: device);
+                             DevicePort: device, Reverse: ChkReverse?.IsChecked == true,
+                             SeekRetries: Math.Max(0, CboSeek?.SelectedIndex ?? 0));
     }
 
     private void ApplyWriteQueueItemToControls(WriteQueueItem item)
@@ -480,6 +483,7 @@ public partial class MainWindow : Window
         TxtRetries.Text  = (item.Retries > 0 ? item.Retries : 3).ToString();
         ChkVerify.IsChecked = item.Verify;
         ChkAdaptiveRetry.IsChecked = item.AdaptiveRetry;
+        ChkReverse.IsChecked = item.Reverse;
         ApplyDriveSelection(item.Drive, item.DriveName);
         if (TxtRevs != null)
             TxtRevs.Text = (item.Revs ?? 1).ToString();
@@ -490,6 +494,7 @@ public partial class MainWindow : Window
     private bool SelectFormat(string fullName, string? preferredVendor = null)
     {
         if (string.IsNullOrWhiteSpace(fullName)) return false;
+        fullName = GwTools.CurrentName(fullName);
         var entry = _allFormats.FirstOrDefault(x =>
             !string.IsNullOrWhiteSpace(preferredVendor)
             && x.Vendor == preferredVendor
@@ -700,8 +705,10 @@ public partial class MainWindow : Window
             Retries = options.Retries,
             Verify = options.Verify,
             AdaptiveRetry = options.AdaptiveRetry,
+            Reverse = options.Reverse,
             Drive = options.Drive,
             DriveName = GetSelectedDriveName(),
+            SeekRetries = options.SeekRetries,
             Revs = options.Revs
         };
     }
@@ -714,6 +721,8 @@ public partial class MainWindow : Window
         TxtRetries.Text  = (preset.Retries > 0 ? preset.Retries : 3).ToString();
         ChkVerify.IsChecked = preset.Verify;
         ChkAdaptiveRetry.IsChecked = preset.AdaptiveRetry;
+        ChkReverse.IsChecked = preset.Reverse;
+        CboSeek.SelectedIndex = Math.Clamp(preset.SeekRetries, 0, 5);
         ApplyDriveSelection(preset.Drive, preset.DriveName);
         if (TxtRevs != null)
             TxtRevs.Text = (preset.Revs ?? 1).ToString();
@@ -728,6 +737,8 @@ public partial class MainWindow : Window
         TxtRetries.Text  = "3";
         ChkVerify.IsChecked = true;
         ChkAdaptiveRetry.IsChecked = true;
+        ChkReverse.IsChecked = false;
+        CboSeek.SelectedIndex = 0;
         ApplyDriveSelection(null);
         if (TxtRevs != null)
             TxtRevs.Text = "1";
@@ -1063,6 +1074,7 @@ public partial class MainWindow : Window
         string tmpProbe = Path.Combine(Path.GetTempPath(), string.Concat("HamsterWeazle_EraseDetect_", Guid.NewGuid().ToString("N"), ".img"));
         string deviceArg = string.IsNullOrEmpty(_settings.DevicePort) ? "" : string.Concat(" --device ", _settings.DevicePort);
         string? probeDrive = BuildCurrentOptions().Drive;
+        if (probeDrive == "3") await GwTools.RequireDs3Async(_runner.GwPath!, _settings.DevicePort, token);
         if (!string.IsNullOrEmpty(probeDrive)) deviceArg += " --drive=" + probeDrive;
         string? bestFmt = null;
         string? bestName = null;
@@ -1113,6 +1125,8 @@ public partial class MainWindow : Window
         foreach (var t in new[] { TabRead, TabWrite, TabErase, TabTools, TabInfo })
             t.IsChecked = t == TabWrite;
         UpdateTabUI();
+        if (item.Format.Length > 0 && !SelectFormat(item.Format, item.Vendor))
+        { AppendLog("[error] This queued format is unavailable. Check the active Greaseweazle tools."); return; }
         ApplyWriteQueueItemToControls(item);
         GwOptions options = BuildCurrentOptions();
         string format = (CboFormat.SelectedItem as DiskFormat)?.FullName ?? item.Format;
@@ -1178,7 +1192,7 @@ public partial class MainWindow : Window
     {
         GwOptions current = options;
         int selectedStart = options.StartCyl ?? 0;
-        int selectedEnd = options.EndCyl ?? 79;
+        int selectedEnd = options.EndCyl ?? (DiskLayout.ForFormat(format)?.Cylinders - 1 ?? 79);
         int exitCode = -1;
         CaptureReport? previous = null;
 
@@ -1240,6 +1254,7 @@ public partial class MainWindow : Window
             BtnRescueRead.IsEnabled = !running;
             ProgressBar.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             _driveIsRunning = running;
+            PanelTools.IsEnabled = UpdateBanner.IsEnabled = !running;
             PanelFormat.IsEnabled = PanelFile.IsEnabled = AdvExpander.IsEnabled = !running;
             CboDevice.IsEnabled = BtnSettings.IsEnabled = !running;
             UpdateWorkbench();
@@ -1583,7 +1598,7 @@ public partial class MainWindow : Window
     {
         string dir    = GetInboxDir();
         string fmt    = (CboFormat.SelectedItem as DiskFormat)?.FullName ?? "disk";
-        string extension = string.Equals(fmt, "tandy.dmk", StringComparison.OrdinalIgnoreCase) ? ".dmk" : ".img";
+        string extension = fmt.StartsWith("apple2.") || fmt == "tandy.dmk" ? DiskImageFileTypes.PreferredExtension(fmt) : ".img";
         string date   = DateTime.Now.ToString("yyyyMMdd");
         string prefix = string.Concat(fmt, "_");
         int next = 1;
@@ -1610,6 +1625,7 @@ public partial class MainWindow : Window
             Retries = options.Retries,
             Verify = options.Verify,
             AdaptiveRetry = options.AdaptiveRetry,
+            Reverse = options.Reverse,
             Drive = options.Drive,
             DriveName = GetSelectedDriveName(),
             Revs = options.Revs,
@@ -1961,23 +1977,7 @@ public partial class MainWindow : Window
             if (TxtFile != null) TxtFile.Text = filePath;
         }
 
-        var candidates = new[]
-        {
-            ("ibm.1440",           "IBM PC 1.44 MB HD"),
-            ("ibm.720",            "IBM PC 720 KB DD"),
-            ("ibm.1200",           "IBM PC 1.2 MB HD 5.25\""),
-            ("ibm.360",            "IBM PC 360 KB DD 5.25\""),
-            ("amiga.amigados",     "Amiga 880 KB DD"),
-            ("amiga.amigados_hd",  "Amiga 1.76 MB HD"),
-            ("atarist.720",        "Atari ST 720 KB DS"),
-            ("atarist.360",        "Atari ST 360 KB SS"),
-            ("commodore.1541",     "Commodore 1541"),
-            ("commodore.1571",     "Commodore 1571"),
-            ("commodore.1581",     "Commodore 1581"),
-            ("mac.800",            "Apple Mac 800 KB"),
-            ("mac.400",            "Apple Mac 400 KB"),
-            ("msx.2dd",            "MSX 720 KB DD"),
-        };
+        var candidates = AutoReadCandidates();
 
         SetRunning(true);
         _autoCts = new CancellationTokenSource();
@@ -1990,6 +1990,8 @@ public partial class MainWindow : Window
         string  tmpProbe  = Path.Combine(Path.GetTempPath(), "hw_probe_" + Guid.NewGuid().ToString("N") + ".img");
         string  deviceArg = string.IsNullOrEmpty(_settings.DevicePort) ? "" : string.Concat(" --device ", _settings.DevicePort);
         string? probeDrive = BuildCurrentOptions().Drive;
+        if (probeDrive == "3" && !await CheckDs3Async()) { SetRunning(false); return; }
+        if (_autoCts.IsCancellationRequested) { SetRunning(false); return; }
         string probeDriveArg = string.IsNullOrEmpty(probeDrive) ? "" : " --drive=" + probeDrive;
 
         // ── Drive type detection ─────────────────────────────────────────────────
@@ -1998,9 +2000,9 @@ public partial class MainWindow : Window
 
         // Apply cached drive family filter without re-running Pin 34
         if (driveFamily == "3.5")
-            probeList = candidates.Where(c => c.Item1 is not ("ibm.1200" or "ibm.360" or "commodore.1541" or "commodore.1571"));
+            probeList = candidates.Where(c => !IsFiveInch(c.Item1));
         else if (driveFamily == "5.25")
-            probeList = candidates.Where(c => c.Item1 is "ibm.1200" or "ibm.360" or "commodore.1541" or "commodore.1571");
+            probeList = candidates.Where(c => IsFiveInch(c.Item1));
 
         // Step 1: Pin 34 DISKCHANGE test — only runs once per session
         if (_settings.AutoDetectDriveType && _detectedDriveFamily == null)
@@ -2017,11 +2019,11 @@ public partial class MainWindow : Window
                 return raw;
             }
 
-            await RunAndRead(string.Concat("seek 0", deviceArg));
-            string before = await RunAndRead(string.Concat("pin get 34", deviceArg));
-            await RunAndRead(string.Concat("seek 1 --motor-on", deviceArg));
-            string after  = await RunAndRead(string.Concat("pin get 34", deviceArg));
-            await RunAndRead(string.Concat("seek 0", deviceArg));
+            await RunAndRead(string.Concat("seek 0", deviceArg, probeDriveArg));
+            string before = await RunAndRead(string.Concat("pin get 34", deviceArg, probeDriveArg));
+            await RunAndRead(string.Concat("seek 1 --motor-on", deviceArg, probeDriveArg));
+            string after  = await RunAndRead(string.Concat("pin get 34", deviceArg, probeDriveArg));
+            await RunAndRead(string.Concat("seek 0", deviceArg, probeDriveArg));
 
             bool wasLow = before.Contains("Low",  StringComparison.OrdinalIgnoreCase);
             bool isHigh = after.Contains("High", StringComparison.OrdinalIgnoreCase);
@@ -2032,7 +2034,7 @@ public partial class MainWindow : Window
                 _detectedDriveFamily = "3.5";
                 UpdateDriveFace();
                 AppendLog("[auto read] Pin 34: 3.5\" drive — skipping 5.25\" formats");
-                probeList = candidates.Where(c => c.Item1 is not ("ibm.1200" or "ibm.360" or "commodore.1541" or "commodore.1571"));
+                probeList = candidates.Where(c => !IsFiveInch(c.Item1));
                 AppendLog("");
             }
             else if (wasLow && !isHigh)
@@ -2041,7 +2043,7 @@ public partial class MainWindow : Window
                 _detectedDriveFamily = "5.25";
                 UpdateDriveFace();
                 AppendLog("[auto read] Pin 34: 5.25\" drive — skipping 3.5\" formats");
-                probeList = candidates.Where(c => c.Item1 is "ibm.1200" or "ibm.360" or "commodore.1541" or "commodore.1571");
+                probeList = candidates.Where(c => IsFiveInch(c.Item1));
                 AppendLog("");
             }
             }
@@ -2080,6 +2082,8 @@ public partial class MainWindow : Window
             catch { }
         }
 
+        if (BuildCurrentOptions().Reverse) probeDriveArg += " --reverse";
+        if (_autoCts.IsCancellationRequested) { SetRunning(false); return; }
         foreach (var (fmt, name) in probeList)
         {
             string probeArgs = string.Concat("read --format ", fmt, " --tracks c=0-1 --retries 0", deviceArg, probeDriveArg, " \"", tmpProbe, "\"");
@@ -2274,6 +2278,7 @@ public partial class MainWindow : Window
 
     private static readonly Dictionary<string, string> WhatsNewNotes = new()
     {
+        ["1.6.0"] = "Private preview\nDrive Doctor, SCP preservation, image conversion and targeted rescue. Tools can switch to experimental Apple II 13-sector and drive alignment support.",
         ["1.5.10"] =
             "Workbench interface\n" +
             "  Compact READ, WRITE, ERASE and TOOLS workspaces, a fixed-size retro drive, and clear Inbox and Write queue tabs. Settings opens below Tools as a workspace and saves changes automatically.\n\n" +
@@ -2408,17 +2413,7 @@ public partial class MainWindow : Window
     }
 
     private async void BtnUpdateFirmware_Click(object sender, RoutedEventArgs e)
-    {
-        if (string.IsNullOrEmpty(_runner.GwPath))
-        { AppendLog("[error] gw.exe not configured."); return; }
-        SetRunning(true);
-        AppendLog("$ gw.exe update");
-        AppendLog("");
-        try   { await _runner.RunAsync("update"); }
-        catch (OperationCanceledException) { AppendLog("[cancelled]"); }
-        catch (Exception ex)               { AppendLog(string.Concat("[error] ", ex.Message)); }
-        finally { SetRunning(false); }
-    }
+        => await MaintenanceAsync("update");
 
     private async void BtnCleanDrive_Click(object sender, RoutedEventArgs e)
     {
@@ -2436,22 +2431,7 @@ public partial class MainWindow : Window
     }
 
     private async void BtnResetGw_Click(object sender, RoutedEventArgs e)
-    {
-        if (string.IsNullOrEmpty(_runner.GwPath))
-        { AppendLog("[error] gw.exe not configured."); return; }
-        AppendLog("$ gw.exe reset");
-        AppendLog("");
-        SetRunning(true);
-        try   { await _runner.RunAsync("reset"); }
-        catch (OperationCanceledException) { AppendLog("[cancelled]"); }
-        catch (Exception ex)               { AppendLog(string.Concat("[error] ", ex.Message)); }
-        finally
-        {
-            ApplyDriveProfile(updateDriveSelection: false);
-            UpdateDriveFace();
-            SetRunning(false);
-        }
-    }
+        => await MaintenanceAsync("reset");
 
     private void PopulateDevicePorts()
     {
@@ -2570,7 +2550,8 @@ public partial class MainWindow : Window
         string appCurrent = UpdateChecker.CurrentAppVersion();
         bool appNewer = appRelease != null && UpdateChecker.IsNewer(appRelease.TagName, appCurrent);
         bool gwNewer = gwRelease != null && !string.IsNullOrEmpty(gwCurrentVer)
-                       && UpdateChecker.IsNewer(gwRelease.TagName, gwCurrentVer);
+                       && (UpdateChecker.IsNewer(gwRelease.TagName, gwCurrentVer) ||
+                           (gwRelease.TagName.TrimStart('v') == gwCurrentVer.TrimStart('v') && UpdateChecker.IsWin32Tool(_settings.GwPath)));
 
         if (!appNewer && !gwNewer && !userInitiated) return;
 
@@ -2583,7 +2564,7 @@ public partial class MainWindow : Window
         else if (userInitiated) messages.Add(appRelease == null
             ? "HamsterWeazle update check unavailable; please try again later"
             : $"HamsterWeazle {appCurrent} is up to date");
-        if (gwNewer) messages.Add($"gw.exe {gwRelease!.TagName} available");
+        if (gwNewer) messages.Add($"gw.exe {gwRelease!.TagName} x64 available");
         else if (userInitiated && !string.IsNullOrEmpty(gwCurrentVer))
             messages.Add(gwRelease == null ? "GreaseWeazle update check unavailable" : "GreaseWeazle is up to date");
 
@@ -2596,7 +2577,7 @@ public partial class MainWindow : Window
 
     private async void BtnDoUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (_checkingForUpdates || _installingUpdates) return;
+        if (_checkingForUpdates || _installingUpdates || _driveIsRunning || _changingTools) return;
         _installingUpdates = true;
         BtnDoUpdate.IsEnabled = false;
         BtnCheckForUpdates.IsEnabled = false;
@@ -2605,16 +2586,20 @@ public partial class MainWindow : Window
 
         try
         {
-            if (!string.IsNullOrEmpty(_pendingGwZipUrl) && !string.IsNullOrEmpty(_runner.GwPath))
+            if (!string.IsNullOrEmpty(_pendingGwZipUrl) && !string.IsNullOrEmpty(_settings.GwPath))
             {
-                string gwDir   = Path.GetDirectoryName(_runner.GwPath)!;
+                string gwDir = UpdateChecker.GwDestination(_settings.GwPath);
                 string zipPath = Path.Combine(tmp, "gw_update.zip");
                 AppendLog("[update] Downloading gw.exe update...");
                 await UpdateChecker.DownloadAsync(_pendingGwZipUrl, zipPath);
                 AppendLog("[update] Extracting...");
                 await UpdateChecker.InstallGwFromZip(zipPath, gwDir);
+                _settings.GwPath = Path.Combine(gwDir, "gw.exe");
+                SettingsManager.Save(_settings);
+                if (!_previewTools) _runner.GwPath = _settings.GwPath;
                 File.Delete(zipPath);
-                string ver = await GwRunner.GetVersionAsync(_runner.GwPath);
+                string ver = await GwRunner.GetVersionAsync(_settings.GwPath);
+                if (!_previewTools) await RefreshGwAsync();
                 _gwCurrentVersion = ver;
                 AppendLog(string.Concat("[update] gw.exe updated to ", ver));
                 _pendingGwZipUrl = null;

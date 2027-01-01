@@ -63,11 +63,12 @@ public sealed class CaptureReport
     {
         string[] words = Regex.Matches(arguments, "\"([^\"]*)\"|([^\\s]+)")
             .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).ToArray();
-        if (words.Length == 0 || words[0] is not ("read" or "write" or "erase")) return null;
+        if (words.Length == 0 || words[0] is not ("read" or "write" or "erase" or "convert")) return null;
         int fmt = Array.IndexOf(words, "--format");
         string format = fmt >= 0 && fmt + 1 < words.Length ? words[fmt + 1] : "";
         string image = imageOverride ?? (words[0] == "erase" ? "" : words[^1]);
         var report = new CaptureReport { Operation = words[0], Format = format, ImagePath = image, Command = arguments, Layout = DiskLayout.ForFormat(format) };
+        if (report.Operation == "convert" && words.Length >= 3) report.Sources.Add(words[^2]);
         var range = Regex.Match(arguments, @"--tracks\s+c=(\d+)-(\d+)(?:\s|$)");
         if (range.Success)
         {
@@ -82,7 +83,7 @@ public sealed class CaptureReport
         lock (_gate)
         {
             Log.Add(line);
-            if (line.Contains("FATAL ERROR", StringComparison.OrdinalIgnoreCase)) Fatal = true;
+            if (line.Contains("FATAL ERROR", StringComparison.OrdinalIgnoreCase) || line.StartsWith("Command Failed:", StringComparison.OrdinalIgnoreCase)) Fatal = true;
             if (Format == "tandy.dmk" && Regex.IsMatch(line, @"\b[1-9]\d* unrecovered errors?\b", RegexOptions.IgnoreCase)) Fatal = true;
             if (line.StartsWith("Cyl-> ")) { _mapTens = line[6..]; return false; }
             if (line.StartsWith("H. S: ") && _mapTens != null)
@@ -222,7 +223,7 @@ public sealed class CaptureReport
         {
             string Header(string key) => Regex.Match(log, "^" + Regex.Escape(key) + @": ([^\r\n]*)", RegexOptions.Multiline).Groups[1].Value;
             if (Header("Format") is { Length: > 0 } savedFormat) format = savedFormat;
-            if (Header("Operation") is "read" or "write" or "erase") operation = Header("Operation");
+            if (Header("Operation") is "read" or "write" or "erase" or "convert") operation = Header("Operation");
             var saved = new CaptureReport { Format = format, Operation = operation, Layout = DiskLayout.ForFormat(format),
                 Cancelled = bool.TryParse(Header("Cancelled"), out bool cancelled) && cancelled,
                 Fatal = bool.TryParse(Header("Fatal"), out bool fatal) && fatal,
@@ -262,14 +263,20 @@ public static class CaptureStore
     {
         string full = Path.GetFullPath(image);
         if (!File.Exists(full)) return null;
-        using var input = File.OpenRead(full);
-        string hash = Convert.ToHexString(SHA256.HashData(input));
+        string? hash = null;
         foreach (string path in Directory.EnumerateFiles(Path.GetDirectoryName(full)!, Path.GetFileName(full) + ".capture-*.json").OrderDescending())
         {
             try
             {
+                if (hash == null)
+                {
+                    using var input = File.OpenRead(full);
+                    hash = Convert.ToHexString(SHA256.HashData(input));
+                }
                 var report = JsonSerializer.Deserialize<CaptureReport>(File.ReadAllText(path));
-                if (report?.ImageSha256 == hash && (!readOnly || report.Operation == "read") && report.SchemaVersion == 1)
+                if (report is { SchemaVersion: 1 } && report.ImageSha256 == hash && (!readOnly || report.Operation == "read"
+                    || (report.Operation == "convert" && report.ExitCode == 0 && !report.Cancelled && !report.Fatal
+                        && report.Sources is [string original] && original.EndsWith(".scp", StringComparison.OrdinalIgnoreCase))))
                 { report.SavedReportPath = path; return report; }
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }

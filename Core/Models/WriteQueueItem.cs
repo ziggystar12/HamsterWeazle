@@ -16,6 +16,7 @@ public class WriteQueueItem
     public string? Drive { get; set; }
     public string DriveName { get; set; } = "";
     public int? Revs { get; set; }
+    public bool Reverse { get; set; }
     public string DevicePort { get; set; } = "";
     public DateTime LastWritten { get; set; }
 

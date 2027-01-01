@@ -18,14 +18,30 @@ public static class RescueReader
         string name = Path.GetFileNameWithoutExtension(sourceImage), ext = Path.GetExtension(sourceImage);
         string pass = Path.Combine(directory, name + "-pass-" + id + ext);
         string combined = Path.Combine(directory, name + "-rescued-" + id + ext);
-        // Always read a complete pass so sector positions retain their original meaning.
-        var full = options with { StartCyl = 0, EndCyl = layout.Cylinders - 1, Raw = false };
-        string command = runner.BuildArguments(GwOperation.Read, previous.Format, pass, full);
+        // Greaseweazle pads skipped cylinders in flat IMG output. Require a full
+        // geometry below and never treat the padding as valid sectors.
+        var selected = MissingCylinders(previous, layout);
+        var retry = options with { StartCyl = 0, EndCyl = layout.Cylinders - 1, Raw = false,
+            RescueCylinders = selected, Reverse = previous.Command.Split(' ').Contains("--reverse") };
+        string command = runner.BuildArguments(GwOperation.Read, previous.Format, pass, retry);
         int code = await runner.RunAsync(command);
         var current = runner.LastReport;
         if (code != 0 || current == null || current.Fatal || !File.Exists(pass) || new FileInfo(pass).Length != layout.ImageSize)
             throw new IOException("The new pass could not be combined. The original image and any partial pass have been retained.");
         return Merge(sourceImage, previous, pass, current, combined);
+    }
+
+    public static string? MissingCylinders(CaptureReport previous, DiskLayout layout)
+    {
+        var valid = previous.ValidSectors();
+        if (valid.Length != layout.SectorCount) throw new IOException("Capture has inconsistent sector data.");
+        var missing = new List<int>();
+        for (int c = 0; c < layout.Cylinders; c++)
+        {
+            int first = layout.SectorOffset(c, 0);
+            if (Array.IndexOf(valid, false, first, layout.SectorOffset(c + 1, 0) - first) >= 0) missing.Add(c);
+        }
+        return missing.Count == 0 || missing.Count == layout.Cylinders ? null : string.Join(",", missing);
     }
 
     public static RescueResult Merge(string source, CaptureReport oldReport, string pass, CaptureReport newReport, string destination)
@@ -63,6 +79,7 @@ public static class RescueReader
         var combined = new CaptureReport
         {
             Operation = "read", Format = oldReport.Format, ImagePath = destination, Layout = layout,
+            Command = newReport.Command,
             Sources = [Path.GetFullPath(source), Path.GetFullPath(pass)], CollectedSectors = good, ConflictingSectors = conflicts,
             ConflictingSectorIndices = disputed.Order().ToList(),
             PreviousReports = new[] { oldReport.SavedReportPath, newReport.SavedReportPath }.OfType<string>().ToList(),

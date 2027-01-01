@@ -24,6 +24,7 @@ public class AppSettings
     public bool VerifyAfterWrite { get; set; } = true;
     public bool AdaptiveWriteRetry { get; set; } = true;
     public string DriveProfile { get; set; } = "Auto";
+    public string? LastDrive { get; set; }
     public List<WriteQueueItem> WriteQueueItems { get; set; } = new();
     public double WindowWidth { get; set; } = 1240;
     public double WindowHeight { get; set; } = 860;

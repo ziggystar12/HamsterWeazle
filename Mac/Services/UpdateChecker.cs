@@ -16,6 +16,24 @@ public record GhRelease(
 public static class UpdateChecker
 {
     private static readonly HttpClient Http = new();
+
+    public static async Task UpdateGwAsync()
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("/bin/bash")
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add("pipx upgrade greaseweazle || pipx install 'git+https://github.com/keirf/greaseweazle@latest'");
+        start.Environment["PATH"] = string.Join(":", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"),
+            "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", Environment.GetEnvironmentVariable("PATH") ?? "");
+        using var proc = System.Diagnostics.Process.Start(start) ?? throw new IOException("Cannot start pipx.");
+        var output = proc.StandardOutput.ReadToEndAsync();
+        var error = proc.StandardError.ReadToEndAsync();
+        await proc.WaitForExitAsync();
+        await Task.WhenAll(output, error);
+        if (proc.ExitCode != 0) throw new IOException("pipx could not upgrade Greaseweazle. " + (await error).Trim());
+    }
     private const string AppManifestUrl = "https://meanhamster.com/downloads/hamsterweazle/latest.json";
     public const string HamsterWeazleProductPageUrl = "https://meanhamster.com/products/hamsterweazle";
 
@@ -39,6 +57,7 @@ public static class UpdateChecker
             {
                 string name = asset.GetProperty("name").GetString() ?? "";
                 string dl   = asset.GetProperty("browser_download_url").GetString() ?? "";
+                if (repo == "greaseweazle" && name != $"greaseweazle-{tag.TrimStart('v')}.zip") continue;
                 if (!string.IsNullOrEmpty(dl)) { assetUrl = dl; assetName = name; break; }
             }
             return new GhRelease(tag, assetUrl, assetName);
@@ -133,9 +152,6 @@ public static class UpdateChecker
         }
         try { Directory.Delete(tmpDir, recursive: true); } catch { }
     }
-
-    public static Task InstallGwFromZip(string zipPath, string installDir) =>
-        InstallFromZip(zipPath, installDir, "gw.exe");
 
     public static async Task InstallHxcFromZip(string zipPath, string installDir)
     {

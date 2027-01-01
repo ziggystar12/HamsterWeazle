@@ -163,7 +163,8 @@ public partial class SettingsView : UserControl
             string cur = TxtGwInstalled.Text.Replace("installed: ", "").TrimStart('v');
             if (string.IsNullOrEmpty(cur) || cur == "not configured" || cur == "found")
             { TxtGwUpdateStatus.Text = string.Concat(rel.TagName, " available"); _pendingGwUrl = rel.DownloadUrl; BtnUpdateGw.Visibility = Visibility.Visible; }
-            else if (UpdateChecker.IsNewer(rel.TagName, cur))
+            else if (UpdateChecker.IsNewer(rel.TagName, cur) ||
+                     (rel.TagName.TrimStart('v') == cur && UpdateChecker.IsWin32Tool(s.GwPath)))
             { TxtGwUpdateStatus.Text = string.Concat(rel.TagName, " available"); _pendingGwUrl = rel.DownloadUrl; BtnUpdateGw.Visibility = Visibility.Visible; }
             else
             { TxtGwUpdateStatus.Text = "Up to date"; }
@@ -240,9 +241,7 @@ public partial class SettingsView : UserControl
         BtnUpdateGw.IsEnabled = false;
         TxtGwUpdateStatus.Text = "Downloading...";
         var s = SettingsManager.Load();
-        string gwDir = string.IsNullOrEmpty(s.GwPath)
-            ? Path.Combine(AppContext.BaseDirectory, "greaseweazle")
-            : Path.GetDirectoryName(s.GwPath) ?? AppContext.BaseDirectory;
+        string gwDir = UpdateChecker.GwDestination(s.GwPath);
         string tmp = Path.Combine(Path.GetTempPath(), "gw_update.zip");
         SetInstalling(true);
         try
@@ -251,7 +250,11 @@ public partial class SettingsView : UserControl
             TxtGwUpdateStatus.Text = "Extracting...";
             await UpdateChecker.InstallGwFromZip(tmp, gwDir);
             try { File.Delete(tmp); } catch { }
-            TxtGwUpdateStatus.Text = "Updated. Restart to apply.";
+            s.GwPath = Path.Combine(gwDir, "gw.exe");
+            SaveChanges(s);
+            TxtGwPath.Text = s.GwPath;
+            TxtGwInstalled.Text = "installed: " + await GwRunner.GetVersionAsync(s.GwPath);
+            TxtGwUpdateStatus.Text = "Updated to Windows x64.";
             BtnUpdateGw.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex) { TxtGwUpdateStatus.Text = string.Concat("Failed: ", ex.Message); BtnUpdateGw.IsEnabled = true; }

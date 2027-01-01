@@ -3,6 +3,7 @@
 bin/
 obj/
 dist/
+/PrivateInputs/
 
 # User settings (generated at runtime)
 *.json

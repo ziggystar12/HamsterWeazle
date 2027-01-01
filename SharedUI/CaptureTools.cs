@@ -157,7 +157,9 @@ public partial class MainWindow
             var report = CaptureStore.FindForImage(image);
             if (report?.Layout?.AcceptsContainer(image) != true) throw new InvalidOperationException("Choose a flat IBM PC, Amiga, Atari ST or MSX image with a matching HamsterWeazle read report.");
             if (!await ImageToolsDialog.ConfirmAsync(this, "Insert the SAME floppy used for " + Path.GetFileName(image) +
-                ".\n\nRescue Read will read it again using " + report.Format + " and the currently selected drive/device. Both passes will be kept, and a separate combined image will be created.")) return;
+                ".\n\nRescue Read uses " + report.Format + " on the selected drive. " +
+                (RescueReader.MissingCylinders(report, report.Layout) == null ? "It will read a full pass." : "It will revisit only cylinders with missing or unknown sectors.") +
+                " Both passes and a separate combined image will be kept.")) return;
             SelectFormat(report.Format);
             _currentOp = GwOperation.Read;
             TabRead.IsChecked = true; OpTab_Click(TabRead, new RoutedEventArgs());

@@ -43,12 +43,13 @@ public static class UpdateChecker
                 string name = asset.GetProperty("name").GetString() ?? "";
                 string dl   = asset.GetProperty("browser_download_url").GetString() ?? "";
                 if (string.IsNullOrEmpty(dl) || !assetFilter(name)) continue;
+                if (owner == "keirf" && repo == "greaseweazle" && !GwTools.IsWindowsPackage(name, tag)) continue;
                 // On Windows only download .exe assets to avoid picking up Mac binaries
                 if (owner == "ziggystar12" && repo == "HamsterWeazle"
                     && !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
                 assetUrl = dl; assetName = name; break;
             }
-            return new GhRelease(tag, assetUrl, assetName);
+            return assetUrl.Length == 0 ? null : new GhRelease(tag, assetUrl, assetName);
         }
         catch { return null; }
     }
@@ -141,8 +142,39 @@ public static class UpdateChecker
         try { Directory.Delete(tmpDir, recursive: true); } catch { }
     }
 
-    public static Task InstallGwFromZip(string zipPath, string installDir) =>
-        InstallFromZip(zipPath, installDir, "gw.exe");
+    public static bool IsWin32Tool(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return false;
+        try
+        {
+            using var reader = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(path));
+            return reader.PEHeaders.CoffHeader.Machine == System.Reflection.PortableExecutable.Machine.I386;
+        }
+        catch (Exception ex) when (ex is IOException or BadImageFormatException or UnauthorizedAccessException) { return false; }
+    }
+
+    public static string GwDestination(string? currentPath) =>
+        IsWin32Tool(currentPath) ? Path.Combine(AppContext.BaseDirectory, "greaseweazle-win64")
+            : string.IsNullOrEmpty(currentPath) ? Path.Combine(AppContext.BaseDirectory, "greaseweazle")
+            : Path.GetDirectoryName(currentPath)!;
+
+    public static async Task InstallGwFromZip(string zipPath, string installDir)
+    {
+        // Check the incoming program before touching a working installation.
+        using (var archive = ZipFile.OpenRead(zipPath))
+        {
+            var entry = archive.Entries.SingleOrDefault(e => e.Name.Equals("gw.exe", StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidDataException("The download does not include gw.exe.");
+            using var input = entry.Open();
+            using var buffer = new MemoryStream();
+            await input.CopyToAsync(buffer);
+            buffer.Position = 0;
+            using var reader = new System.Reflection.PortableExecutable.PEReader(buffer);
+            if (reader.PEHeaders.CoffHeader.Machine != System.Reflection.PortableExecutable.Machine.Amd64)
+                throw new InvalidDataException("Expected the Windows x64 Greaseweazle package.");
+        }
+        await InstallFromZip(zipPath, installDir, "gw.exe");
+    }
 
     public static Task InstallHxcFromZip(string zipPath, string installDir) =>
         InstallFromZip(zipPath, installDir, "HxCFloppyEmulator.exe");

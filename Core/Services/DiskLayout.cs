@@ -15,12 +15,15 @@ public sealed record DiskLayout(int Cylinders, int Heads, int[] Sectors, int Byt
 
     public static DiskLayout? ForFormat(string format)
     {
+        // Apple II "secs" is a sector-order list starting with zero, not a count.
+        if (format is "apple2.appledos.114" or "apple2.nofs.114" or "apple2.appledos.140" or "apple2.nofs.140" or "apple2.prodos.140")
+            return new(35, 1, Enumerable.Repeat(format.EndsWith(".114") ? 13 : 16, 35).ToArray(), 256, false);
         int dot = format.IndexOf('.');
         if (dot < 1) return null;
         string? definition = CfgParser.ReadDefinition("diskdefs_" + format[..dot] + ".cfg");
         if (definition == null) return null;
         var disk = Regex.Match(definition, @"^disk\s+" + Regex.Escape(format[(dot + 1)..]) +
-            @"\s*\r?\n(?<body>[\s\S]*?)^end\s*$", RegexOptions.Multiline);
+            @"[ \t]*(?:#[^\r\n]*)?\r?\n(?<body>[\s\S]*?)^end\s*$", RegexOptions.Multiline);
         if (!disk.Success) return null;
         string body = disk.Groups["body"].Value;
         int ReadInt(string key) => int.TryParse(Regex.Match(body, @"\b" + key + @"\s*=\s*(\d+)").Groups[1].Value, out int n) ? n : 0;

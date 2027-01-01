@@ -24,6 +24,8 @@ internal static class Program
             string capture = Environment.GetEnvironmentVariable(CaptureVariable)
                 ?? throw new InvalidOperationException("Test capture path is required.");
             File.WriteAllLines(capture, [exe, .. args]);
+            if (args[0] == "info")
+                Console.WriteLine("  Firmware: " + (Environment.GetEnvironmentVariable("HAMSTERWEAZLE_TEST_FIRMWARE") ?? "1.7"));
             if (Environment.GetEnvironmentVariable("HAMSTERWEAZLE_DMK_SMOKE_MODE") == "auto-cancel" && args[0] == "read")
             {
                 int formatIndex = Array.IndexOf(args, "--format");
@@ -76,6 +78,7 @@ internal static class Program
         var window = new MainWindow(); // Remains hidden; Loaded detection never runs.
         RunUpdateChecks(window);
         RunCaptureUiChecks(window);
+        RunMediaUiChecks(window, work);
         RunWorkbenchChecks(window);
         var settings = Field<AppSettings>(window, "_settings");
         RunInboxChecks(window, work);
@@ -591,6 +594,43 @@ internal static class Program
         SettingsManager.Save(Field<AppSettings>(window, "_settings"));
     }
 
+    private static void RunMediaUiChecks(MainWindow window, string work)
+    {
+        var caps = new GwCapabilities(["ibm.1440", "apple2.appledos.114", "zx.trdos.ds80"], true, true, true);
+        Invoke(window, "ApplyCapabilities", "mock-gw", caps);
+        Check((bool)Invoke(window, "SelectFormat", "zx.trdos.640", null!)!, "old ZX name resolves to live format");
+        Check((bool)Invoke(window, "SelectFormat", "apple2.appledos.114", null!)!, "preview Apple II selection");
+        Check(((string)Invoke(window, "GenerateInboxPath")!).EndsWith(".d13"), "13 sector Inbox extension");
+        Type type = typeof(MainWindow).Assembly.GetType("HamsterWeazle.MediaToolsDialog")!;
+        var evidence = Environment.GetEnvironmentVariable("HAMSTERWEAZLE_SMOKE_EVIDENCE_DIR") ?? work;
+        foreach (string mode in new[] { "align", "preserve", "convert", "doctor" })
+        {
+            var dialog = (Window)Activator.CreateInstance(type, mode, "mock-gw", caps,
+                caps.Menu(false).SelectMany(v => v.Formats).ToArray(), "apple2.appledos.114", new GwOptions(Drive: "B", DevicePort: "COM7"),
+                work, true)!;
+            if (mode == "align")
+            {
+                type.GetField("_sampleCount", PrivateInstance)!.SetValue(dialog, 10);
+                foreach (int count in new[] { 10, 12, 0, 12, 13, 13, 11, 13, 13, 13 })
+                    type.GetMethod("Log", PrivateInstance)!.Invoke(dialog, [$"T15.0: Apple2 5-and-3 GCR ({count}/13 sectors) from Raw Flux"]);
+                var bars = (StackPanel)type.GetField("_graph", PrivateInstance)!.GetValue(dialog)!;
+                var summary = (TextBlock)type.GetField("_summary", PrivateInstance)!.GetValue(dialog)!;
+                Check(bars.Children.Count == 10 && summary.Text.Contains("5 complete"), "alignment bars count complete, partial and zero-sector passes");
+            }
+            var content = (FrameworkElement)dialog.Content;
+            content.Measure(new Size(730, 550)); content.Arrange(new Rect(0, 0, 730, 550)); content.UpdateLayout();
+            var output = (TextBox)type.GetField("_log", PrivateInstance)!.GetValue(dialog)!;
+            Check(output.ActualHeight >= 88 && output.TranslatePoint(new Point(), content).Y + output.ActualHeight <= 551, mode + " log fits");
+            var bitmap = new RenderTargetBitmap(730, 550, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(content);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = File.Create(Path.Combine(evidence, mode + ".png")); encoder.Save(file);
+            dialog.Close();
+        }
+        Invoke(window, "ApplyCapabilities", null!, null!);
+        Invoke(window, "SelectFormat", "ibm.1440", "IBM PC");
+    }
+
     private static void RunDriveChecks(MainWindow window, string capture, string file)
     {
         File.WriteAllBytes(file, new byte[1474560]); // Valid raw image size; tools still only record arguments.
@@ -598,6 +638,14 @@ internal static class Program
         foreach (string? selected in new string?[] { "B", null, "A", "0", "1", "2", "3" })
         {
             drive.SelectedItem = drive.Items.OfType<ComboBoxItem>().Single(x => (string?)x.Tag == selected);
+            if (selected == "3")
+            {
+                Environment.SetEnvironmentVariable("HAMSTERWEAZLE_TEST_FIRMWARE", "1.6");
+                Select(window, GwOperation.Write, "ibm.1440", file);
+                RunButton(window, expectError: true);
+                AssertDriveArguments(capture, "info", null);
+                Environment.SetEnvironmentVariable("HAMSTERWEAZLE_TEST_FIRMWARE", null);
+            }
             foreach (var operation in new[] { GwOperation.Read, GwOperation.Write, GwOperation.Erase, GwOperation.Info })
             {
                 Select(window, operation, "ibm.1440", file);

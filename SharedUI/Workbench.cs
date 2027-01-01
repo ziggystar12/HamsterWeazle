@@ -44,7 +44,7 @@ public partial class MainWindow
         await _settingsView.RefreshAsync();
     }
 
-    private void SettingsView_SettingsChanged(object? sender, EventArgs e)
+    private async void SettingsView_SettingsChanged(object? sender, EventArgs e)
     {
         var saved = SettingsManager.Load();
         // Merge page-owned values without losing an in-memory queue or operation choice.
@@ -56,7 +56,10 @@ public partial class MainWindow
         _settings.DmkToolPath = saved.DmkToolPath;
         _settings.DmkInstalledTag = saved.DmkInstalledTag;
 #endif
-        _runner.GwPath = saved.GwPath;
+        if (_settings.GwPath != _inspectedPath && !_previewTools)
+        {
+            _runner.GwPath = saved.GwPath;
+        }
 #if WINDOWS
         string? hxcDir = Path.GetDirectoryName(saved.HxcPath);
         string? hxcCli = string.IsNullOrEmpty(hxcDir) ? null : Path.Combine(hxcDir, "hxcfe.exe");
@@ -69,6 +72,7 @@ public partial class MainWindow
         UpdateWorkbench();
         RefreshSidebar();
         _mapDirty = true;
+        if (_settings.GwPath != _inspectedPath && !_previewTools) await RefreshGwAsync();
     }
 
     private void SettingsView_InstallingChanged(object? sender, EventArgs e)
@@ -76,6 +80,7 @@ public partial class MainWindow
         bool available = _settingsView?.IsInstalling != true;
         WorkbenchRail.IsEnabled = DiskLibrary.IsEnabled = SettingsHost.IsEnabled = available;
         BtnTheme.IsEnabled = UpdateBanner.IsEnabled = available;
+        if (available && !_previewTools && _settings.GwPath != null) _ = RefreshGwAsync();
     }
 
     private void BtnBuyMeACoffee_Click(object? sender, RoutedEventArgs e)
@@ -179,7 +184,14 @@ public partial class MainWindow
 #endif
         string device = string.IsNullOrEmpty(_settings.DevicePort) ? "Auto" : _settings.DevicePort;
         TxtDeviceSummary.Text = "Device: " + device;
-        TxtFooterDevice.Text = "GreaseWeazle · " + device;
+        TxtFooterDevice.Text = (_previewTools ? "TEST gw · " : "GreaseWeazle · ") + device;
+#if WINDOWS
+        BtnPreserve.Visibility = PanelSeek.Visibility = _currentOp == GwOperation.Read ? Visibility.Visible : Visibility.Collapsed;
+        ChkReverse.Visibility = _currentOp is GwOperation.Read or GwOperation.Write ? Visibility.Visible : Visibility.Collapsed;
+#else
+        BtnPreserve.IsVisible = PanelSeek.IsVisible = _currentOp == GwOperation.Read;
+        ChkReverse.IsVisible = _currentOp is GwOperation.Read or GwOperation.Write;
+#endif
         TxtDriveHeading.Text = "Drive " + (BuildCurrentOptions().Drive ?? "Auto") + " · " + GetDriveFamilyForDisplay() + "″";
     }
 
@@ -274,7 +286,7 @@ public partial class MainWindow
     private async void BtnCheckForUpdates_Click(object? sender, RoutedEventArgs e)
     {
         MorePopup.IsOpen = false;
-        string version = string.IsNullOrEmpty(_runner.GwPath) ? "" : await GwRunner.GetVersionAsync(_runner.GwPath);
+        string version = string.IsNullOrEmpty(_settings.GwPath) ? "" : await GwRunner.GetVersionAsync(_settings.GwPath);
         await CheckForUpdatesAsync(version, userInitiated: true);
     }
 #endif

@@ -33,6 +33,7 @@ internal static class Program
         {
             Directory.CreateDirectory(Work);
             TestReports(); TestDetection(); TestFat12(); TestRescue(); await TestRunner();
+            await TestMediaTools();
             Console.WriteLine($"PASS: {_checks} checks — parser, confidence, reports, rescue, FAT12 and tool execution.");
             Console.WriteLine("Evidence: " + Work);
             return 0;
@@ -159,6 +160,7 @@ internal static class Program
         Array.Fill(b, (byte)0xee, 1024, 512); // New hole cannot destroy earlier data.
         File.WriteAllBytes(source, a); File.WriteAllBytes(pass, b);
         var oldReport = Report(source, [1]);
+        Check(RescueReader.MissingCylinders(oldReport, oldReport.Layout!) == "0", "rescue targets only the incomplete cylinder");
         var newReport = Report(pass, [2]);
         string oldHash = Hash(source), passHash = Hash(pass);
         var result = RescueReader.Merge(source, oldReport, pass, newReport, combined);
@@ -185,6 +187,76 @@ internal static class Program
         Check(CaptureStore.FindForImage(source) == null, "stale reports do not match edited images");
         Reject(() => RescueReader.Merge(source, oldReport, pass, newReport, combined + ".new"), "stale hash rejected");
     }
+    private static async Task TestMediaTools()
+    {
+        Check(GwTools.IsWindowsPackage("greaseweazle-1.23-win64.zip", "v1.23")
+            && !GwTools.IsWindowsPackage("greaseweazle-1.23-win32.zip", "v1.23")
+            && !GwTools.IsWindowsPackage("greaseweazle-1.23.zip", "v1.23"), "select correct Windows asset");
+        Check(GwTools.CurrentName("zx.trdos.640") == "zx.trdos.ds80" && GwTools.CurrentName("zx.quorum.800") == "zx.quorum.ds80", "legacy ZX migration");
+        Check(!GwTools.SupportsDs3("Firmware: 1.6") && !GwTools.SupportsDs3("Firmware: 1.7 (Bootloader)") &&
+            GwTools.SupportsDs3("Device:\n  Firmware: 1.7\n  Serial: Test"), "DS3 requires a supported board");
+        var opts = new GwOptions(Drive: "B", DevicePort: "COM7", Reverse: true, SeekRetries: 2);
+        Check(GwTools.Diagnostics(opts).SequenceEqual(["info --device COM7", "bandwidth --device COM7", "delays --device COM7",
+            "rpm --nr 5 --device COM7 --drive=B"]), "diagnostic routing");
+        Check(GwTools.SpeedSummary("Rate: 299.100 rpm\nRate: 300.900 rpm").Contains("2 samples"), "RPM parser");
+        Check(GwTools.Align("apple2.appledos.114", opts, 25, 0, 9) ==
+            "align --format apple2.appledos.114 --tracks c=25:h=0 --reads 9 --revs 3 --device COM7 --drive=B --reverse", "alignment target");
+        Check(AlignmentSample.Parse("T25.0: Apple2 5-and-3 GCR (12/13 sectors) from Raw Flux") == new AlignmentSample(0,12,13), "alignment quality");
+        Check(AlignmentSample.Parse("T25.0: Raw Flux (300 flux)") == null, "raw flux is not alignment evidence");
+        var runner = new GwRunner();
+        Check(runner.BuildArguments(GwOperation.Read, "ibm.720", "copy.img", opts).Contains("--reverse --seek-retries 2"), "extra read controls");
+        string write = runner.BuildArguments(GwOperation.Write, "ibm.720", "copy.img", opts);
+        Check(write.Contains("--reverse") && !write.Contains("seek-retries"), "no read-only flags on write");
+        string scp = Path.Combine(Work, "Apple II capture.scp");
+        string cmd = Preservation.CaptureCommand(scp, "apple2.appledos.114", opts);
+        Check(cmd.Contains("--raw --no-clobber --revs 3 --tracks c=0-34:h=0-0") && !cmd.Contains("reverse") && !cmd.Contains("--format"), "unaltered physical capture");
+        Check(DiskLayout.ForFormat("apple2.appledos.114") is { SectorCount: 455, ImageSize: 116480 } &&
+            DiskLayout.ForFormat("apple2.appledos.140") is { SectorCount: 560, ImageSize: 143360 }, "Apple II layout");
+        string input = Path.Combine(Work, "Apple II source.d13");
+        File.WriteAllBytes(input, new byte[256]);
+        Check(FormatGuesser.Guess(input) == "apple2.appledos.114" && FormatGuesser.WriteProblem(input, "apple2.appledos.114") != null, "D13 preflight");
+        Reject(() => Preservation.ConvertCommand(input, input, "apple2.appledos.114", false), "conversion never overwrites");
+        string? stable = Environment.GetEnvironmentVariable("HAMSTERWEAZLE_GW_STABLE");
+        string? dev = Environment.GetEnvironmentVariable("HAMSTERWEAZLE_GW_PREVIEW");
+        if (stable == null || dev == null) return;
+        var stableCaps = await GwCapabilities.InspectAsync(stable);
+        Check(stableCaps.Formats.Length == 141 && stableCaps.Formats.Contains("zx.plusd.ds80") &&
+            stableCaps.Formats.Contains("atari.130") && !stableCaps.Align && !stableCaps.Formats.Contains("apple2.appledos.114"), "stable 1.23 discovery");
+        Check(stableCaps.Menu(true).SelectMany(x => x.Formats).Any(f => f.FullName == "tandy.dmk")
+            && !stableCaps.Menu(false).Any(x => x.Vendor.StartsWith("Tandy")), "optional DMK preserved on Windows");
+        Check(GwTools.CheckAppleContainer(input, "apple2.appledos.114", stableCaps) != null, "D13 blocked with stable gw");
+        var devCaps = await GwCapabilities.InspectAsync(dev);
+        Check(devCaps.Align && devCaps.Formats.Contains("apple2.appledos.114") && devCaps.Formats.Contains("dec.rx50"), "preview discovery");
+        Console.WriteLine($"Active format counts, stable {stableCaps.Formats.Length}, preview {devCaps.Formats.Length}.");
+        foreach (var (format, ext, exe) in new[] { ("apple2.appledos.114", ".d13", dev), ("apple2.appledos.140", ".do", stable),
+            ("atari.130", ".img", stable), ("zx.plusd.ds80", ".img", stable), ("ibm.720", ".img", stable) })
+        {
+            runner.GwPath = exe;
+            runner.Capabilities = exe == dev ? devCaps : stableCaps;
+            var layout = DiskLayout.ForFormat(format)!;
+            var bytes = new byte[layout.ImageSize];
+            new Random(23).NextBytes(bytes);
+            var src = Path.Combine(Work, format + " original" + ext);
+            var flux = Path.ChangeExtension(src, ".scp");
+            var result = Path.Combine(Work, format + " decoded" + ext);
+            File.WriteAllBytes(src, bytes);
+            var master = await Preservation.RunAsync(runner, Preservation.ConvertCommand(src, flux, format, false), flux, default);
+            var report = await Preservation.RunAsync(runner, Preservation.ConvertCommand(flux, result, format, false), result, default);
+            Check(Hash(result) == Hash(src) && Hash(flux) == master.ImageSha256, "round trip " + format);
+            Check(report.Sources.Single() == flux && report.SnapshotTracks().Sum(t => t.Found) == layout.SectorCount, "decoded sectors " + format);
+            Check(CaptureStore.FindForImage(result, false)?.ImageSha256 == Hash(result), "report hash " + format);
+            Check(FormatGuesser.Guess(result) == format, "preserved image reopens with its original format " + format);
+            Console.WriteLine($"{format} SCP round trip matched {layout.SectorCount} sectors and {bytes.Length} bytes.");
+            if (format == "ibm.720")
+            {
+                string partial = Path.Combine(Work, "partial.img");
+                var pass = await Preservation.RunAsync(runner, $"convert --format ibm.720 --tracks c=2,14 --no-clobber \"{flux}\" \"{partial}\"", partial, default);
+                bool[] known = pass.ValidSectors();
+                Check(pass.ImageLength == layout.ImageSize && known.Count(x => x) == 36 && known[36] && known[252] && !known[0], "sparse pass holds only requested sectors at original offsets");
+            }
+        }
+    }
+
     private static async Task TestRunner()
     {
         var runner = new GwRunner { GwPath = Environment.ProcessPath };

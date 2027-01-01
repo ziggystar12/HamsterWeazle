@@ -78,7 +78,7 @@ public static class CfgParser
         return result;
     }
 
-    private static string VendorDisplayName(string prefix) =>
+    internal static string VendorDisplayName(string prefix) =>
         _vendorNames.TryGetValue(prefix, out string? name) ? name
             : char.ToUpper(prefix[0]) + prefix[1..];
 

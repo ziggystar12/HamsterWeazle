@@ -189,9 +189,15 @@
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Label Grid.Column="0" Content="Drive"/>
-                <RadioButton x:Name="RbDriveAuto" Grid.Column="1" Content="Auto" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0" IsCheckedChanged="Options_Changed"/>
-                <RadioButton x:Name="RbDriveA" Grid.Column="2" Content="A:" GroupName="DriveSelect" VerticalAlignment="Center" Margin="0,0,12,0" IsCheckedChanged="Options_Changed"/>
-                <RadioButton x:Name="RbDriveB" Grid.Column="3" Content="B:" GroupName="DriveSelect" VerticalAlignment="Center" IsCheckedChanged="Options_Changed"/>
+                <ComboBox x:Name="CboDrive" Grid.Column="1" Grid.ColumnSpan="3" SelectedIndex="0" SelectionChanged="Options_Changed">
+                  <ComboBoxItem Content="Auto" Tag=""/>
+                  <ComboBoxItem Content="PC cable A:" Tag="A"/>
+                  <ComboBoxItem Content="PC cable B:" Tag="B"/>
+                  <ComboBoxItem Content="Shugart DS0" Tag="0"/>
+                  <ComboBoxItem Content="Shugart DS1" Tag="1"/>
+                  <ComboBoxItem Content="Shugart DS2" Tag="2"/>
+                  <ComboBoxItem Content="Shugart DS3 (FW 1.7+)" Tag="3"/>
+                </ComboBox>
                 <CheckBox x:Name="ChkCustomOutput" Grid.Column="5" Content="Custom output path" VerticalAlignment="Center" Margin="16,0,0,0" IsCheckedChanged="ChkCustomOutput_Changed"/>
               </Grid>
               <!-- Revolutions (Read only) -->
@@ -205,12 +211,26 @@
                 <TextBox x:Name="TxtRevs" Grid.Column="1" Text="1" TextChanged="Options_TextChanged"/>
                 <TextBlock Grid.Column="2" Text="flux revolutions per track (1=fast, 3-5=reliable on worn disks)" Foreground="{DynamicResource Win.SubText}" FontFamily="{DynamicResource Win.FontMain}" FontSize="10" VerticalAlignment="Center" Margin="8,0"/>
               </Grid>
+              <CheckBox x:Name="ChkReverse" Content="Reverse track data (flippy disk)" Foreground="{DynamicResource Win.Text}" Margin="70,6,0,4" IsCheckedChanged="Options_Changed"/>
+              <StackPanel x:Name="PanelSeek" Orientation="Horizontal" Margin="70,0,0,4">
+                <TextBlock Text="Seek retries" VerticalAlignment="Center" Foreground="{DynamicResource Win.Text}" Margin="0,0,10,0"/>
+                <ComboBox x:Name="CboSeek" Width="72" SelectedIndex="0" SelectionChanged="Options_Changed">
+                  <ComboBoxItem Content="0"/><ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="5"/>
+                </ComboBox>
+              </StackPanel>
+              <Button Content="Preserve disk..." Classes="ghost" x:Name="BtnPreserve" Tag="preserve" Click="MediaTool_Click" HorizontalAlignment="Left" Margin="70,6,0,0"/>
               <Button x:Name="BtnRescueRead" Content="Rescue Read..." Classes="ghost" HorizontalAlignment="Left" Margin="70,6,0,0" Click="BtnRescueRead_Click"/>
               <CheckBox x:Name="ChkAutoDetect" Content="Detect 3.5″ / 5.25″ drive automatically" Foreground="{DynamicResource Win.SubText}" FontFamily="{DynamicResource Win.FontMain}" FontSize="{DynamicResource Win.FontSize}" IsChecked="True" IsCheckedChanged="ChkAutoDetect_Changed" Margin="70,8,0,0"/>
             </StackPanel>
           </Expander>
           <TextBlock x:Name="PanelErase" IsVisible="False" Text="All data on the floppy will be permanently erased." Foreground="{DynamicResource Win.Warning}" FontFamily="{DynamicResource Win.FontMain}" FontSize="{DynamicResource Win.FontSize}" TextWrapping="Wrap" Margin="0,0,0,12"/>
           <StackPanel x:Name="PanelTools" IsVisible="False" Margin="0,0,0,20">
+            <TextBlock x:Name="TxtGwCapabilities" Text="Detecting host tools..." TextWrapping="Wrap" Foreground="{DynamicResource Win.SubText}" FontSize="12" Margin="0,0,0,8"/>
+            <Button x:Name="BtnSwitchGw" Classes="ghost" Content="Use preview tools..." Click="SwitchGw_Click" Margin="0,0,0,12"/>
+            <Button Classes="tool-action" Content="Drive Doctor..." Tag="doctor" Click="MediaTool_Click" Margin="0,0,0,8"/>
+            <Button x:Name="BtnAlign" Classes="tool-action" Content="Drive alignment..." Tag="align" Click="MediaTool_Click" Margin="0,0,0,8"/>
+            <Button Classes="tool-action" Content="Preserve disk..." Tag="preserve" Click="MediaTool_Click" Margin="0,0,0,8"/>
+            <Button Classes="tool-action" Content="Convert image..." Tag="convert" Click="MediaTool_Click" Margin="0,0,0,8"/>
             <Button x:Name="BtnUpdateFirmware" Classes="tool-action" Content="Update Device Firmware" Margin="0,0,0,8" Click="BtnUpdateFirmware_Click"/>
             <Button x:Name="BtnCleanDrive" Classes="tool-action" Content="Floppy Drive Cleaner..." Margin="0,0,0,8" Click="BtnCleanDrive_Click"/>
             <Button x:Name="BtnResetGw" Classes="tool-action" Content="Reset GreaseWeazle" Margin="0,0,0,8" Click="BtnResetGw_Click"/>

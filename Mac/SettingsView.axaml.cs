@@ -204,39 +204,13 @@ public partial class SettingsView : UserControl
         BtnUpdateGw.IsEnabled  = false;
         TxtGwUpdateStatus.Text = "Running pipx upgrade greaseweazle...";
 
-        string envPath = string.Join(":", new[]
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"),
-            "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin",
-            Environment.GetEnvironmentVariable("PATH") ?? "",
-        });
-        var psi = new ProcessStartInfo("/bin/bash",
-            "-c \"pipx upgrade greaseweazle || pipx install \\\"git+https://github.com/keirf/greaseweazle@latest\\\"\"")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError  = true,
-            UseShellExecute        = false,
-        };
-        psi.Environment["PATH"] = envPath;
-
         SetInstalling(true);
         try
         {
-            var proc = Process.Start(psi);
-            if (proc != null)
-            {
-                await proc.WaitForExitAsync();
-                if (proc.ExitCode == 0)
-                {
-                    TxtGwUpdateStatus.Text = "Updated.";
-                    BtnUpdateGw.IsVisible  = false;
-                }
-                else
-                {
-                    TxtGwUpdateStatus.Text = string.Concat("Update failed (exit ", proc.ExitCode, ").");
-                    BtnUpdateGw.IsEnabled  = true;
-                }
-            }
+            await UpdateChecker.UpdateGwAsync();
+            TxtGwUpdateStatus.Text = "Updated.";
+            BtnUpdateGw.IsVisible = false;
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
